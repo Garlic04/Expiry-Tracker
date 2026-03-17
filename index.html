@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Expiry Tracker</title>
+  <meta name="description" content="Keep on top of renewals, payments, and deadlines" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Expiry" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #ffffff;
+      --bg-secondary: #f5f5f3;
+      --bg-tertiary: #eeede9;
+      --text: #1a1a1a;
+      --text-secondary: #666660;
+      --text-tertiary: #999990;
+      --border: rgba(0,0,0,0.12);
+      --border-secondary: rgba(0,0,0,0.2);
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1c1c1e;
+        --bg-secondary: #2c2c2e;
+        --bg-tertiary: #3a3a3c;
+        --text: #f2f2f7;
+        --text-secondary: #aeaeb2;
+        --text-tertiary: #6e6e73;
+        --border: rgba(255,255,255,0.12);
+        --border-secondary: rgba(255,255,255,0.2);
+      }
+    }
+
+    html, body { height: 100%; background: var(--bg-secondary); font-family: var(--font); color: var(--text); }
+
+    .app {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: env(safe-area-inset-top, 0) 0 calc(env(safe-area-inset-bottom, 0) + 80px);
+      min-height: 100%;
+    }
+
+    .top-bar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--bg);
+      border-bottom: 0.5px solid var(--border);
+      padding: 16px 16px 12px;
+      padding-top: calc(env(safe-area-inset-top, 0) + 16px);
+    }
+    .top-bar h1 { font-size: 22px; font-weight: 600; }
+    .top-bar p { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+
+    .content { padding: 16px; }
+
+    .summary-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+    .stat { background: var(--bg); border-radius: var(--radius-md); padding: 12px; }
+    .stat-label { font-size: 11px; color: var(--text-secondary); margin-bottom: 3px; }
+    .stat-value { font-size: 22px; font-weight: 600; }
+    .stat-value.danger { color: #c0392b; }
+    .stat-value.warning { color: #9a6200; }
+
+    .controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    .filter-btn { font-size: 13px; padding: 5px 12px; border-radius: 20px; border: 0.5px solid var(--border-secondary); background: transparent; color: var(--text-secondary); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .filter-btn.active { background: var(--text); color: var(--bg); border-color: transparent; }
+
+    .sort-select {
+      margin-left: auto;
+      font-size: 13px; padding: 5px 8px;
+      border-radius: var(--radius-md);
+      border: 0.5px solid var(--border-secondary);
+      background: var(--bg); color: var(--text-secondary);
+      -webkit-appearance: none; appearance: none;
+    }
+
+    .entries { display: flex; flex-direction: column; gap: 8px; }
+
+    .entry-card { border-radius: var(--radius-lg); padding: 13px 14px; display: flex; align-items: center; gap: 11px; border: 0.5px solid transparent; -webkit-tap-highlight-color: transparent; }
+    .entry-icon { width: 36px; height: 36px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0; }
+    .entry-main { flex: 1; min-width: 0; }
+    .entry-name { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .entry-meta { display: flex; gap: 6px; align-items: center; margin-top: 3px; flex-wrap: wrap; }
+    .entry-type-badge { font-size: 10px; padding: 2px 7px; border-radius: 20px; font-weight: 600; }
+    .entry-date-text { font-size: 11px; }
+    .entry-notes-text { font-size: 11px; margin-top: 3px; opacity: 0.8; }
+
+    .entry-countdown { text-align: right; flex-shrink: 0; min-width: 80px; }
+    .cd-main { font-size: 14px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+    .cd-sub { font-size: 10px; margin-top: 2px; white-space: nowrap; opacity: 0.8; }
+
+    .entry-actions { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+    .btn-renew { font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 6px; border: 0.5px solid; cursor: pointer; white-space: nowrap; background: rgba(255,255,255,0.45); -webkit-tap-highlight-color: transparent; }
+    .btn-del { background: none; border: none; cursor: pointer; font-size: 14px; padding: 3px 6px; border-radius: 4px; line-height: 1; opacity: 0.45; -webkit-tap-highlight-color: transparent; }
+
+    .fab {
+      position: fixed;
+      bottom: calc(env(safe-area-inset-bottom, 0) + 20px);
+      right: 20px;
+      width: 56px; height: 56px;
+      border-radius: 50%;
+      background: var(--text);
+      color: var(--bg);
+      border: none;
+      font-size: 28px;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 20;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .empty { text-align: center; padding: 60px 20px; color: var(--text-secondary); }
+    .empty-icon { font-size: 40px; margin-bottom: 12px; }
+    .empty-title { font-size: 16px; font-weight: 500; margin-bottom: 6px; color: var(--text); }
+    .empty-sub { font-size: 14px; }
+
+    /* Modal */
+    .modal-bg {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 100;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: var(--bg);
+      border-radius: 20px 20px 0 0;
+      padding: 20px 20px calc(env(safe-area-inset-bottom, 0) + 24px);
+      width: 100%;
+      max-width: 640px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal-handle { width: 36px; height: 4px; background: var(--border-secondary); border-radius: 2px; margin: 0 auto 18px; }
+    .modal h2 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+    .modal-sub { font-size: 13px; color: var(--text-secondary); margin-bottom: 16px; }
+
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 13px; color: var(--text-secondary); margin-bottom: 5px; font-weight: 500; }
+    .field input, .field select {
+      width: 100%; font-size: 16px; padding: 11px 12px;
+      border-radius: var(--radius-md);
+      border: 0.5px solid var(--border-secondary);
+      background: var(--bg-secondary); color: var(--text);
+      -webkit-appearance: none; appearance: none;
+    }
+    .field input:focus, .field select:focus { outline: none; border-color: var(--text); }
+
+    .modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+    .btn-cancel { flex: 1; padding: 13px; font-size: 15px; border-radius: var(--radius-md); border: 0.5px solid var(--border-secondary); background: var(--bg-secondary); color: var(--text-secondary); cursor: pointer; font-weight: 500; }
+    .btn-save { flex: 2; padding: 13px; font-size: 15px; font-weight: 600; border-radius: var(--radius-md); border: none; background: var(--text); color: var(--bg); cursor: pointer; }
+
+    .renew-options { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; }
+    .renew-option { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: var(--radius-md); border: 0.5px solid var(--border-secondary); cursor: pointer; background: var(--bg-secondary); }
+    .renew-option input[type=radio] { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--text); }
+    .renew-option-title { font-size: 14px; font-weight: 500; }
+    .renew-option-desc { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+    .new-date-field { display: none; }
+    .new-date-field.visible { display: block; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="top-bar">
+    <h1>Expiry tracker</h1>
+    <p>Keep on top of renewals and deadlines</p>
+  </div>
+  <div class="content">
+    <div class="summary-row" id="summary"></div>
+    <div class="controls" id="controls"></div>
+    <div class="entries" id="entries"></div>
+  </div>
+</div>
+
+<button class="fab" onclick="openAddModal()" aria-label="Add entry">+</button>
+
+<div class="modal-bg" id="modal">
+  <div class="modal" id="modal-inner"></div>
+</div>
+
+<script>
+const TYPE_META = {
+  insurance:    { label: 'Insurance',    icon: '🛡️', bg: '#ddeefa', color: '#0a3d6b' },
+  subscription: { label: 'Subscription', icon: '🔄', bg: '#e8e7fd', color: '#2e2570' },
+  bill:         { label: 'Bill',         icon: '📄', bg: '#e2f0d4', color: '#1e4008' },
+  domain:       { label: 'Domain',       icon: '🌐', bg: '#fde9c5', color: '#4a2800' },
+  licence:      { label: 'Licence',      icon: '🪪', bg: '#fbe3ec', color: '#5c1a30' },
+  membership:   { label: 'Membership',   icon: '⭐', bg: '#d8f2e7', color: '#063d28' },
+  other:        { label: 'Other',        icon: '📌', bg: '#ebebeb', color: '#333' },
+};
+
+const URGENCY = {
+  expired: { bg: '#f0efe9', border: '#d0cec4', nameColor: '#555', dateColor: '#888', cdColor: '#888', cdSubColor: '#aaa', delColor: '#aaa', renewBorder: '#bbb', renewColor: '#666' },
+  urgent:  { bg: '#fde8e8', border: '#f5b8b8', nameColor: '#3b0808', dateColor: '#6b1212', cdColor: '#9b1c1c', cdSubColor: '#9b1c1c', delColor: '#9b1c1c', renewBorder: '#c0392b', renewColor: '#9b1c1c' },
+  soon:    { bg: '#fef3dc', border: '#f9d68a', nameColor: '#2d1800', dateColor: '#5a3000', cdColor: '#7a4500', cdSubColor: '#7a4500', delColor: '#7a4500', renewBorder: '#c47f00', renewColor: '#7a4500' },
+  ok:      { bg: '#e8f5d8', border: '#b8dd88', nameColor: '#0e2200', dateColor: '#2a5010', cdColor: '#2a5010', cdSubColor: '#2a5010', delColor: '#2a5010', renewBorder: '#3a7015', renewColor: '#2a5010' },
+};
+
+let entries = [], filter = 'all', sortBy = 'date', activeId = null;
+const KEY = 'expiry-tracker-v1';
+
+function load() { try { entries = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch(e) { entries = []; } render(); }
+function save() { localStorage.setItem(KEY, JSON.stringify(entries)); }
+
+function daysUntil(d) { const n=new Date(); n.setHours(0,0,0,0); const e=new Date(d+'T00:00:00'); e.setHours(0,0,0,0); return Math.round((e-n)/86400000); }
+function urgencyKey(d) { if(d<0) return 'expired'; if(d<=14) return 'urgent'; if(d<=60) return 'soon'; return 'ok'; }
+function addOneYear(s) { const d=new Date(s+'T00:00:00'); d.setFullYear(d.getFullYear()+1); return d.toISOString().slice(0,10); }
+
+function fmtCountdown(days) {
+  if(days<0) return {main:'Expired',sub:Math.abs(days)+'d ago'};
+  if(days===0) return {main:'Today',sub:'expires today'};
+  if(days===1) return {main:'1 day',sub:'left'};
+  if(days<60) return {main:days+' days',sub:'left'};
+  const m=Math.floor(days/30.44), rem=days-Math.round(m*30.44);
+  if(m<24) return {main:m+' month'+(m!==1?'s':''),sub:rem>0?'+'+rem+'d left':'left'};
+  const y=Math.floor(days/365), remM=Math.floor((days-y*365)/30.44);
+  return {main:y+' year'+(y!==1?'s':''),sub:remM>0?'+'+remM+'mo left':'left'};
+}
+
+function fmtDate(s) { return new Date(s+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}); }
+
+function filteredSorted() {
+  let list = filter==='all' ? [...entries] : entries.filter(e=>e.type===filter);
+  list.sort((a,b) => sortBy==='date' ? new Date(a.date)-new Date(b.date) : sortBy==='name' ? a.name.localeCompare(b.name) : a.type.localeCompare(b.type));
+  return list;
+}
+
+function render() {
+  const total=entries.length;
+  const urgent=entries.filter(e=>{const d=daysUntil(e.date);return d>=0&&d<=14;}).length;
+  const expired=entries.filter(e=>daysUntil(e.date)<0).length;
+  document.getElementById('summary').innerHTML=`
+    <div class="stat"><div class="stat-label">Tracked</div><div class="stat-value">${total}</div></div>
+    <div class="stat"><div class="stat-label">Expiring soon</div><div class="stat-value ${urgent>0?'warning':''}">${urgent}</div></div>
+    <div class="stat"><div class="stat-label">Expired</div><div class="stat-value ${expired>0?'danger':''}">${expired}</div></div>`;
+
+  const types=[...new Set(entries.map(e=>e.type))];
+  let btns=`<button class="filter-btn ${filter==='all'?'active':''}" onclick="setFilter('all')">All</button>`;
+  types.forEach(t=>{const m=TYPE_META[t]||TYPE_META.other;btns+=`<button class="filter-btn ${filter===t?'active':''}" onclick="setFilter('${t}')">${m.label}</button>`;});
+  btns+=`<select class="sort-select" onchange="setSort(this.value)"><option value="date" ${sortBy==='date'?'selected':''}>Expiry date</option><option value="name" ${sortBy==='name'?'selected':''}>Name</option><option value="type" ${sortBy==='type'?'selected':''}>Type</option></select>`;
+  document.getElementById('controls').innerHTML=btns;
+
+  const list=filteredSorted();
+  const el=document.getElementById('entries');
+  if(!list.length){el.innerHTML=`<div class="empty"><div class="empty-icon">📋</div><div class="empty-title">${filter==='all'?'Nothing tracked yet':'No entries here'}</div><div class="empty-sub">${filter==='all'?'Tap + to add your first entry':'Try switching the filter above'}</div></div>`;return;}
+  el.innerHTML=list.map(e=>{
+    const days=daysUntil(e.date), uKey=urgencyKey(days), u=URGENCY[uKey], m=TYPE_META[e.type]||TYPE_META.other, cd=fmtCountdown(days);
+    const strike=uKey==='expired'?'text-decoration:line-through;':'';
+    return `<div class="entry-card" style="background:${u.bg};border-color:${u.border}">
+      <div class="entry-icon" style="background:${m.bg}">${m.icon}</div>
+      <div class="entry-main">
+        <div class="entry-name" style="color:${u.nameColor};${strike}">${e.name}</div>
+        <div class="entry-meta">
+          <span class="entry-type-badge" style="background:${m.bg};color:${m.color}">${m.label}</span>
+          <span class="entry-date-text" style="color:${u.dateColor}">Expires ${fmtDate(e.date)}</span>
+        </div>
+        ${e.notes?`<div class="entry-notes-text" style="color:${u.dateColor}">${e.notes}</div>`:''}
+      </div>
+      <div class="entry-countdown">
+        <div class="cd-main" style="color:${u.cdColor}">${cd.main}</div>
+        <div class="cd-sub" style="color:${u.cdSubColor}">${cd.sub}</div>
+      </div>
+      <div class="entry-actions">
+        <button class="btn-renew" style="border-color:${u.renewBorder};color:${u.renewColor}" onclick="openRenewModal('${e.id}')">↻ Renew</button>
+        <button class="btn-del" style="color:${u.delColor}" onclick="deleteEntry('${e.id}')">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function setFilter(f){filter=f;render();}
+function setSort(s){sortBy=s;render();}
+
+function openAddModal(){
+  activeId=null;
+  document.getElementById('modal-inner').innerHTML=`
+    <div class="modal-handle"></div>
+    <h2>Add entry</h2>
+    <p class="modal-sub">Track a new expiry date</p>
+    <div class="field"><label>Name</label><input type="text" id="f-name" placeholder="e.g. Car insurance" autocomplete="off" /></div>
+    <div class="field"><label>Type</label><select id="f-type">
+      <option value="insurance">Insurance</option><option value="subscription">Subscription</option>
+      <option value="bill">Bill</option><option value="domain">Domain</option>
+      <option value="licence">Licence</option><option value="membership">Membership</option>
+      <option value="other">Other</option>
+    </select></div>
+    <div class="field"><label>Expiry date</label><input type="date" id="f-date" /></div>
+    <div class="field"><label>Notes (optional)</label><input type="text" id="f-notes" placeholder="Any extra info" autocomplete="off" /></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-save" onclick="saveAdd()">Save</button>
+    </div>`;
+  openModal();
+  setTimeout(()=>document.getElementById('f-name').focus(),100);
+}
+
+function openRenewModal(id){
+  activeId=id;
+  const e=entries.find(x=>x.id===id);
+  const next=addOneYear(e.date);
+  document.getElementById('modal-inner').innerHTML=`
+    <div class="modal-handle"></div>
+    <h2>Renew</h2>
+    <p class="modal-sub">${e.name}</p>
+    <div class="renew-options">
+      <label class="renew-option">
+        <input type="radio" name="rt" value="year" checked onchange="toggleNewDate()" />
+        <div><div class="renew-option-title">Another year from current date</div><div class="renew-option-desc">New expiry: ${fmtDate(next)}</div></div>
+      </label>
+      <label class="renew-option">
+        <input type="radio" name="rt" value="custom" onchange="toggleNewDate()" />
+        <div><div class="renew-option-title">Set a new date</div><div class="renew-option-desc">Choose the exact new expiry date</div></div>
+      </label>
+    </div>
+    <div class="new-date-field" id="new-date-field">
+      <div class="field" style="margin-top:12px"><label>New expiry date</label><input type="date" id="f-new-date" /></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-save" onclick="saveRenew()">Confirm</button>
+    </div>`;
+  openModal();
+}
+
+function toggleNewDate(){
+  const v=document.querySelector('input[name="rt"]:checked').value;
+  document.getElementById('new-date-field').className='new-date-field'+(v==='custom'?' visible':'');
+  if(v==='custom') setTimeout(()=>document.getElementById('f-new-date').focus(),50);
+}
+
+function openModal(){ document.getElementById('modal').classList.add('open'); }
+function closeModal(){ document.getElementById('modal').classList.remove('open'); }
+
+function saveAdd(){
+  const name=document.getElementById('f-name').value.trim();
+  const type=document.getElementById('f-type').value;
+  const date=document.getElementById('f-date').value;
+  const notes=document.getElementById('f-notes').value.trim();
+  if(!name||!date){alert('Please fill in the name and expiry date.');return;}
+  entries.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2),name,type,date,notes});
+  save(); closeModal(); render();
+}
+
+function saveRenew(){
+  const v=document.querySelector('input[name="rt"]:checked').value;
+  const e=entries.find(x=>x.id===activeId);
+  const newDate=v==='year'?addOneYear(e.date):document.getElementById('f-new-date').value;
+  if(!newDate){alert('Please pick a new expiry date.');return;}
+  const i=entries.findIndex(x=>x.id===activeId);
+  entries[i]={...e,date:newDate};
+  save(); closeModal(); render();
+}
+
+function deleteEntry(id){entries=entries.filter(e=>e.id!==id);save();render();}
+
+document.getElementById('modal').addEventListener('click',e=>{if(e.target===document.getElementById('modal'))closeModal();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+
+load();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));
+}
+</script>
+</body>
+</html>
